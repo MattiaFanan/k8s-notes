@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/../../lib.sh"
-c() { curl -s -m 5 -H "Host: $1" "${@:3}" "http://127.0.0.1:30180$2"; }
+LB_IP=$(kubectl get svc -n kube-system traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
+if [ -z "$LB_IP" ]; then
+  LB_IP=$(kubectl get svc -n kube-system traefik -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null)
+fi
+if [ -z "$LB_IP" ]; then
+  LB_IP="127.0.0.1"
+fi
+
+c() { curl -s -m 5 -H "Host: $1" "${@:3}" "http://${LB_IP}:30180$2"; }
 cond() { get "$1" -n "$2" -o jsonpath="{.status.$3}"; }
 echo "GatewayClass / Gateway"
 check "GatewayClass ckad-gw controller" eq "$(get gatewayclass ckad-gw -o jsonpath='{.spec.controllerName}')" traefik.io/gateway-controller
@@ -24,6 +32,7 @@ check "no header: both versions answer ($V1 v1 / $V2 v2 of 40)" test "$V1" -gt 0
 check "no header: v1 is the majority" test "$V1" -gt "$V2"
 check "admin /admin -> admin"         eq "$(c admin.ckad.local /admin)" admin
 check "admin adds X-Served-By header" has "$(c admin.ckad.local /admin -i)" "X-Served-By: gateway-api"
-check "admin /other -> 404"           eq "$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'Host: admin.ckad.local' http://127.0.0.1:30180/other)" 404
-check "sneaky.ckad.local -> 404"      eq "$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'Host: sneaky.ckad.local' http://127.0.0.1:30180/)" 404
+
+check "admin /other -> 404"           eq "$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'Host: admin.ckad.local' http://${LB_IP}:30180/other)" 404
+check "sneaky.ckad.local -> 404"      eq "$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'Host: sneaky.ckad.local' http://${LB_IP}:30180/)" 404
 summary
