@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-my-app
+  labels:
+    app: my-app
+    env: {{ .Values.global.environment }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+        env: {{ .Values.global.environment }}
+    spec:
+      {{- with .Values.image }}
+      containers:
+        - name: my-app
+          image: "{{ $.Values.global.imageRegistry }}/{{ .repository }}:{{ .tag }}"
+          imagePullPolicy: {{ .pullPolicy }}
+          env:
+            {{- if eq $.Values.global.environment "production" }}
+            - name: LOG_LEVEL
+              value: "warn"
+            {{- else }}
+            - name: LOG_LEVEL
+              value: "debug"
+            {{- end }}
+            {{- range $.Values.extraEnv }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
+          ports:
+            - containerPort: {{ $.Values.service.port }}
+      {{- end }}

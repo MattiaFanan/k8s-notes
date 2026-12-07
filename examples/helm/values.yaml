@@ -1,0 +1,28 @@
+replicaCount: 2
+
+image:
+  repository: nginx
+  tag: "1.27"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  host: app.example.com
+
+extraEnv:
+  - name: FEATURE_FLAG_X
+    value: "true"
+
+# Subchart configuration (matches dependency name in Chart.yaml)
+redis:
+  enabled: true
+  architecture: standalone
+
+# Global values shared with parent chart and all subcharts
+global:
+  environment: production
+  imageRegistry: docker.io
