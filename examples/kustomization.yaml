@@ -1,0 +1,144 @@
+# These two are optional
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# 1. RESOURCE SELECTION
+# Base files, directories, or remote Git URLs to include in the build.
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ../base
+  - https://github.com/kubernetes-sigs/kustomize//examples/helloWorld?ref=v5.0.0
+
+# 2. METADATA & TARGETING
+# Overrides namespace and adds prefixes/suffixes to all resource names.
+namespace: production-app
+namePrefix: prod-
+nameSuffix: -v2
+
+# Injects labels (with optional selector propagation) and annotations across all resources.
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: checkout-system
+      environment: production
+    includeSelectors: true # Also adds these labels to Deployment/Service selectors
+
+commonAnnotations:
+  owner: platform-team@example.com
+
+# 3. IMAGE MANAGEMENT
+# Updates container image names, tags, or digests without needing a patch.
+images:
+  - name: my-registry/backend-api
+    newName: my-registry/backend-api-enterprise
+    newTag: 2.4.1
+  - name: redis
+    digest: sha256:4b28a21b8a5b8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b
+
+# 4. REPLICA SCALING
+# Modifies replica counts for Deployments, StatefulSets, or ReplicaSets.
+replicas:
+  - name: backend-api
+    count: 5
+
+# 5. GENERATORS
+# Dynamically creates ConfigMaps and Secrets with a content hash appended to their names.
+configMapGenerator:
+  - name: app-config
+    behavior: create # Options: create, replace, merge
+    literals:
+      - LOG_LEVEL=info
+      - FEATURE_FLAG_X=true
+    files:
+      - config.json=configs/prod-config.json
+    envs:
+      - .env.prod
+
+secretGenerator:
+  - name: db-credentials
+    type: Opaque
+    literals:
+      - username=admin
+    files:
+      - password.txt=./secrets/db-pass.txt
+
+# Controls hashing behavior for generated ConfigMaps and Secrets.
+generatorOptions:
+  disableNameSuffixHash: false
+  labels:
+    type: generated
+  annotations:
+    note: auto-generated-by-kustomize
+
+# 6. PATCHES
+# Applies Strategic Merge Patches or JSON 6902 patches to targeted resources.
+patches:
+  # Inline Strategic Merge Patch
+  patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web-app
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: CACHE_TTL
+                    value: "300"
+    target:
+      kind: Deployment
+      name: web-app
+
+  - path: patches/add-env-smp.yaml
+    target:
+      kind: Deployment
+      name: web-app
+      # extra target options
+      group: apps
+      labelSelector: "app.kubernetes.io/part-of=checkout"
+      annotationSelector: "deploy.example.com/managed=true"
+
+  # External JSON 6902 Patch file
+  - patch: |-
+      - op: replace
+        path: "/spec/type"
+        value: "LoadBalancer"
+    target:
+      kind: Service
+      name: web-app
+    target:
+      kind: Service
+      name: web-app
+
+  - path: patches/add-sidecar.json
+    target:
+      group: apps
+      version: v1
+      kind: Deployment
+
+# 7. REPLACEMENTS (Replaces deprecated 'vars')
+# Copies values from one resource field into another resource field.
+replacements:
+  - source:
+      kind: Service
+      name: backend-api
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: Deployment
+          name: frontend-web
+        fieldPaths:
+          - spec.template.spec.containers.[name=web].env.[name=API_HOST].value
+
+# 8. COMPONENTS & CRDs
+# Reusable configuration bundles (encapsulating resources, patches, and generators).
+components:
+  - ../components/monitoring-sidecar
+  - ../components/tls-ingress
+
+# Custom Resource Definitions so Kustomize knows how to merge custom fields/images.
+crds:
+  - crds/custom-service-crd.yaml
