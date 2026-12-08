@@ -179,33 +179,36 @@ spec:
 
   # ── Pod-level security context ────────────────────────────────────
   securityContext:
-    runAsUser: 1000
-    runAsGroup: 3000
-    runAsNonRoot: true
-    fsGroup: 2000
-    fsGroupChangePolicy: OnRootMismatch       # Always | OnRootMismatch
-    supplementalGroups: [4000, 5000]
-    sysctls:
-      - name: net.ipv4.ip_local_port_range
-        value: "1024 65535"
-      - name: kernel.shm_rmid_forced
-        value: "0"
-    seLinuxOptions:
-      level: "s0:c123,c456"
-      role: system_r
-      type: svirt_lxc_net_t
-      user: system_u
-    seccompProfile:
-      type: RuntimeDefault                    # Unconfined | RuntimeDefault | Localhost
-      # localhostProfile: profiles/audit.json  # when type=Localhost
-    appArmorProfile:
-      type: RuntimeDefault                    # Unconfined | RuntimeDefault | Localhost
-      # localhostProfile: k8s-apparmor-example-deny-write  # when type=Localhost
-    windowsOptions:                           # Windows-only; ignored on Linux
-      gmsaCredentialSpecName: webapp-gmsa
-      gmsaCredentialSpec: ""
-      runAsUserName: ContainerUser
-      hostProcess: false
+      # ── Pod-only (volume ownership/permissions, sysctls) ────────
+      fsGroup: 2000
+      fsGroupChangePolicy: OnRootMismatch       # Always | OnRootMismatch
+      supplementalGroups: [4000, 5000]
+      sysctls:
+        - name: net.ipv4.ip_local_port_range
+          value: "1024 65535"
+        - name: kernel.shm_rmid_forced
+          value: "0"
+
+      # ── Both (Pod-level default; can also be set per container) ─
+      runAsUser: 1000
+      runAsGroup: 3000
+      runAsNonRoot: true
+      seLinuxOptions:
+        level: "s0:c123,c456"
+        role: system_r
+        type: svirt_lxc_net_t
+        user: system_u
+      seccompProfile:
+        type: RuntimeDefault                    # Unconfined | RuntimeDefault | Localhost
+        # localhostProfile: profiles/audit.json  # when type=Localhost
+      appArmorProfile:
+        type: RuntimeDefault                    # Unconfined | RuntimeDefault | Localhost
+        # localhostProfile: k8s-apparmor-example-deny-write  # when type=Localhost
+      windowsOptions:                           # Windows-only; ignored on Linux
+        gmsaCredentialSpecName: webapp-gmsa
+        gmsaCredentialSpec: ""
+        runAsUserName: ContainerUser
+        hostProcess: false
 
   # ── Resource claims (DRA) ─────────────────────────────────────────
   resourceClaims:
@@ -457,9 +460,7 @@ spec:
 
       # ── Container security context ────────────────────────────────
       securityContext:
-        runAsUser: 1000
-        runAsGroup: 3000
-        runAsNonRoot: true
+        # ── Container-only (privileges, capabilities, rootfs, procMount)
         readOnlyRootFilesystem: true
         allowPrivilegeEscalation: false
         privileged: false
@@ -467,6 +468,11 @@ spec:
         capabilities:
           add: [NET_BIND_SERVICE]
           drop: [ALL]
+
+        # ── Both (overrides Pod-level securityContext if set there) ─
+        runAsUser: 1000
+        runAsGroup: 3000
+        runAsNonRoot: true
         seLinuxOptions:
           level: "s0:c123,c456"
         seccompProfile:
