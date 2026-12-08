@@ -435,16 +435,22 @@ spec:
         failureThreshold: 3
 
       # ── Lifecycle hooks ───────────────────────────────────────────
+      # options httpGet - sleep - exec
+      # only one action per hook
       lifecycle:
         postStart:
-          exec:
-            command: ["/bin/sh", "-c", "echo 'started' > /tmp/started"]
-        preStop:
           httpGet:
-            path: /shutdown
+            path: /warmup
             port: 8080
             scheme: HTTP
-          # exec and tcpSocket are alternatives; only one can be set per hook
+            httpHeaders:
+              - name: X-Lifecycle-Hook
+                value: postStart
+          # exec:
+          #   command: ["/bin/sh", "-c", "echo 'started' > /tmp/started"]
+        preStop:
+          sleep:
+            seconds: 5
 
       terminationMessagePath: /dev/termination-log
       terminationMessagePolicy: FallbackToLogsOnError  # File | FallbackToLogsOnError
